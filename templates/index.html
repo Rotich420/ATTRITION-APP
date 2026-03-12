@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChurnLens — Telco Customer Intelligence</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Figtree:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg:       #0a0e1a;
+      --surface:  #111827;
+      --surface2: #1a2235;
+      --border:   #1e2d45;
+      --accent:   #00d4ff;
+      --accent2:  #ff6b6b;
+      --accent3:  #a78bfa;
+      --text:     #e2e8f0;
+      --muted:    #64748b;
+      --success:  #10b981;
+      --warning:  #f59e0b;
+      --danger:   #ef4444;
+      --mono:     'Space Mono', monospace;
+      --sans:     'Figtree', sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    body::before {
+      content: '';
+      position: fixed; inset: 0; z-index: 0;
+      background-image:
+        linear-gradient(rgba(0,212,255,.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,212,255,.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+    }
+
+    /* ── Header ── */
+    header {
+      position: sticky; top: 0; z-index: 100;
+      background: rgba(10,14,26,.9);
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+      padding: 0 2rem;
+      display: flex; align-items: center; justify-content: space-between;
+      height: 60px;
+    }
+    .logo {
+      font-family: var(--mono); font-size: 1rem; font-weight: 700;
+      color: var(--accent); display: flex; align-items: center; gap: .6rem;
+    }
+ 
+    nav { display: flex; gap: .25rem; }
+    .nav-tab {
+      font-family: var(--mono); font-size: .72rem;
+      padding: .4rem 1rem; border-radius: 4px;
+      border: 1px solid transparent;
+      background: none; color: var(--muted);
+      cursor: pointer; transition: all .2s;
+      letter-spacing: .05em; text-transform: uppercase;
+    }
+    .nav-tab:hover { color: var(--text); border-color: var(--border); }
+    .nav-tab.active { color: var(--accent); border-color: var(--accent); background: rgba(0,212,255,.07); }
+    .header-status {
+      font-family: var(--mono); font-size: .7rem;
+      color: var(--muted); display: flex; align-items: center; gap: .5rem;
+    }
+    .status-dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: var(--success); box-shadow: 0 0 8px var(--success);
+      animation: blink 2s infinite;
+    }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+    /* ── Hero ── */
+    .hero {
+      position: relative; z-index: 1;
+      padding: 2.5rem 2rem 2rem;
+      display: flex; align-items: flex-end; justify-content: space-between;
+      flex-wrap: wrap; gap: 1.5rem;
+      border-bottom: 1px solid var(--border);
+      background: linear-gradient(120deg, rgba(0,212,255,.04) 0%, transparent 55%);
+    }
+    .hero-text h1 {
+      font-family: var(--mono);
+      font-size: clamp(1.5rem, 4vw, 2.6rem);
+      font-weight: 700; line-height: 1.15; color: #fff;
+    }
+    .hero-text h1 em { font-style: normal; color: var(--accent); }
+    .hero-text p { margin-top: .5rem; color: var(--muted); font-size: .88rem; font-weight: 300; }
+    .hero-chips { display: flex; gap: .75rem; flex-wrap: wrap; }
+    .chip {
+      font-family: var(--mono); font-size: .68rem;
+      padding: .5rem .9rem; border-radius: 3px;
+      border: 1px solid var(--border); background: var(--surface);
+      display: flex; flex-direction: column; align-items: center; gap: .15rem;
+      min-width: 78px;
+    }
+    .chip-val { color: var(--accent); font-size: 1.1rem; font-weight: 700; }
+    .chip-lbl { color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+
+    /* ── Panels ── */
+    main { position: relative; z-index: 1; padding: 2rem; max-width: 1400px; margin: 0 auto; }
+    .panel { display: none; }
+    .panel.active { display: block; animation: fadeIn .3s ease; }
+    @keyframes fadeIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+
+    /* ── Card ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px; overflow: hidden;
+    }
+    .card-header {
+      padding: 1.1rem 1.5rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .card-header h2 {
+      font-family: var(--mono); font-size: .82rem;
+      color: var(--accent); text-transform: uppercase; letter-spacing: .1em;
+    }
+    .card-header p { font-size: .78rem; color: var(--muted); margin-top: .2rem; }
+    .card-body { padding: 1.5rem; }
+
+    /* ── Predict layout ── */
+    .predict-grid {
+      display: grid; grid-template-columns: 1fr 370px; gap: 1.5rem;
+    }
+    @media(max-width:960px) { .predict-grid { grid-template-columns: 1fr; } }
+
+    /* ── Form ── */
+    .section-label {
+      font-family: var(--mono); font-size: .63rem;
+      color: var(--accent3); text-transform: uppercase; letter-spacing: .12em;
+      margin: 1.4rem 0 .7rem;
+      display: flex; align-items: center; gap: .5rem;
+    }
+    .section-label::after {
+      content: ''; flex: 1; height: 1px;
+      background: linear-gradient(90deg, var(--border), transparent);
+    }
+    .fields-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
+    .span2 { grid-column: span 2; }
+    @media(max-width:600px) { .fields-grid { grid-template-columns: 1fr; } .span2 { grid-column: span 1; } }
+
+    .field { display: flex; flex-direction: column; gap: .3rem; }
+    .field label {
+      font-size: .7rem; font-weight: 600; color: var(--muted);
+      text-transform: uppercase; letter-spacing: .07em;
+    }
+    select, input[type=number] {
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 4px; color: var(--text);
+      font-family: var(--sans); font-size: .87rem;
+      padding: .52rem .75rem; width: 100%; transition: border-color .2s;
+      appearance: none;
+    }
+    select {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%2364748b' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
+      background-repeat: no-repeat; background-position: right .7rem center; padding-right: 2rem;
+    }
+    select:focus, input[type=number]:focus {
+      outline: none; border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(0,212,255,.1);
+    }
+    input[type=number]::-webkit-inner-spin-button { opacity: .4; }
+
+    .toggle-group { display: flex; gap: .3rem; flex-wrap: wrap; }
+    .toggle-btn {
+      font-family: var(--mono); font-size: .7rem;
+      padding: .38rem .7rem; border-radius: 3px;
+      border: 1px solid var(--border);
+      background: var(--surface2); color: var(--muted);
+      cursor: pointer; transition: all .15s; white-space: nowrap;
+    }
+    .toggle-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .toggle-btn.active { background: rgba(0,212,255,.1); border-color: var(--accent); color: var(--accent); }
+
+    .btn-predict {
+      width: 100%; margin-top: 1.5rem; padding: .85rem;
+      border-radius: 4px; border: none; cursor: pointer;
+      font-family: var(--mono); font-size: .82rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: .1em;
+      background: var(--accent); color: #0a0e1a;
+      transition: all .2s; position: relative; overflow: hidden;
+    }
+    .btn-predict:hover { transform: translateY(-1px); box-shadow: 0 8px 25px rgba(0,212,255,.3); }
+    .btn-predict:active { transform: translateY(0); }
+    .btn-predict:disabled { opacity: .5; cursor: not-allowed; transform: none; box-shadow: none; }
+    .error-msg { color: var(--danger); font-size: .78rem; margin-top: .5rem; font-family: var(--mono); }
+
+    /* ── Result ── */
+    .result-placeholder {
+      padding: 3.5rem 1.5rem; text-align: center;
+      color: var(--muted); font-size: .88rem;
+    }
+    .ph-icon { font-size: 2.5rem; margin-bottom: 1rem; opacity: .25; }
+    .result-content { display: none; }
+    .result-content.show { display: block; animation: fadeIn .4s ease; }
+
+    .verdict-banner {
+      padding: 1.1rem 1.5rem;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .verdict-banner.churn { background: rgba(239,68,68,.08); border-bottom: 1px solid rgba(239,68,68,.15); }
+    .verdict-banner.stay  { background: rgba(16,185,129,.08); border-bottom: 1px solid rgba(16,185,129,.15); }
+    .verdict-text { font-family: var(--mono); font-size: .95rem; font-weight: 700; }
+    .verdict-text.churn { color: var(--danger); }
+    .verdict-text.stay  { color: var(--success); }
+    .risk-pill {
+      font-family: var(--mono); font-size: .68rem;
+      padding: .28rem .7rem; border-radius: 20px; font-weight: 700;
+    }
+    .risk-pill.high   { background: rgba(239,68,68,.15); color: var(--danger); }
+    .risk-pill.medium { background: rgba(245,158,11,.15); color: var(--warning); }
+    .risk-pill.low    { background: rgba(16,185,129,.15); color: var(--success); }
+
+    .chart-wrap {
+      padding: 1.5rem; display: flex; justify-content: center; position: relative;
+    }
+    .chart-center {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+      text-align: center; pointer-events: none;
+    }
+    .chart-pct { font-family: var(--mono); font-size: 1.9rem; font-weight: 700; color: #fff; display: block; }
+    .chart-lbl { font-size: .68rem; color: var(--muted); }
+
+    .prob-bars { padding: 0 1.5rem 1rem; }
+    .prob-row-item { margin-bottom: .6rem; }
+    .prob-row-header { display: flex; justify-content: space-between; margin-bottom: .28rem; }
+    .prob-row-name { font-size: .73rem; color: var(--muted); }
+    .prob-row-val { font-family: var(--mono); font-size: .73rem; color: var(--text); }
+    .prob-track { height: 4px; background: var(--surface2); border-radius: 2px; overflow: hidden; }
+    .prob-fill { height: 100%; border-radius: 2px; transition: width .7s cubic-bezier(.4,0,.2,1); }
+    .prob-fill.churn { background: var(--danger); }
+    .prob-fill.stay  { background: var(--success); }
+
+    .insights { padding: 1rem 1.5rem 1.5rem; border-top: 1px solid var(--border); }
+    .insights h4 {
+      font-family: var(--mono); font-size: .63rem; color: var(--muted);
+      text-transform: uppercase; letter-spacing: .1em; margin-bottom: .7rem;
+    }
+    .insight-item {
+      display: flex; gap: .55rem; align-items: flex-start;
+      padding: .45rem .6rem; border-radius: 4px;
+      margin-bottom: .35rem; font-size: .78rem; line-height: 1.45;
+    }
+    .insight-item.warning  { background: rgba(245,158,11,.07); border-left: 2px solid var(--warning); color: #fcd34d; }
+    .insight-item.positive { background: rgba(16,185,129,.07); border-left: 2px solid var(--success); color: #6ee7b7; }
+    .insight-item.info     { background: rgba(167,139,250,.07); border-left: 2px solid var(--accent3); color: #c4b5fd; }
+    .insight-dot { font-size: .65rem; margin-top: .2rem; flex-shrink: 0; }
+
+    /* ── Dashboard ── */
+    .kpi-strip { display: grid; grid-template-columns: repeat(5,1fr); gap: 1rem; margin-bottom: 1.5rem; }
+    @media(max-width:800px){ .kpi-strip { grid-template-columns: repeat(3,1fr); } }
+    .kpi {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 8px; padding: 1.2rem 1rem; text-align: center;
+    }
+    .kpi-val { font-family: var(--mono); font-size: 1.7rem; font-weight: 700; color: var(--accent); }
+    .kpi-val.red   { color: var(--danger); }
+    .kpi-val.amber { color: var(--warning); }
+    .kpi-val.green { color: var(--success); }
+    .kpi-lbl { font-size: .7rem; color: var(--muted); margin-top: .2rem; text-transform: uppercase; letter-spacing: .06em; }
+
+    .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+    .charts-grid .full { grid-column: span 2; }
+    @media(max-width:700px) { .charts-grid { grid-template-columns: 1fr; } .charts-grid .full { grid-column: span 1; } }
+    .chart-card { padding: 1.25rem; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+    .chart-card h3 { font-family: var(--mono); font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .09em; margin-bottom: 1rem; }
+
+    .dash-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.5rem; }
+    .dash-header h2 { font-family: var(--mono); font-size: .95rem; color: var(--text); }
+    .btn-refresh {
+      font-family: var(--mono); font-size: .7rem;
+      padding: .42rem 1rem; border-radius: 4px;
+      border: 1px solid var(--border); background: var(--surface2);
+      color: var(--muted); cursor: pointer; transition: all .2s;
+    }
+    .btn-refresh:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* ── Models ── */
+    .models-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(220px,1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+    .model-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 8px; padding: 1.2rem; position: relative; overflow: hidden;
+    }
+    .model-card.best { border-color: var(--accent); }
+    .model-card.best::after {
+      content: 'BEST'; position: absolute; top: .55rem; right: .55rem;
+      font-family: var(--mono); font-size: .58rem; font-weight: 700;
+      color: var(--accent); background: rgba(0,212,255,.1);
+      padding: .18rem .5rem; border-radius: 2px; letter-spacing: .08em;
+    }
+    .model-name { font-family: var(--mono); font-size: .82rem; color: var(--text); margin-bottom: .7rem; }
+    .model-stat { display: flex; justify-content: space-between; margin-bottom: .35rem; }
+    .model-stat-lbl { font-size: .7rem; color: var(--muted); }
+    .model-stat-val { font-family: var(--mono); font-size: .78rem; color: var(--accent); }
+
+    .about-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .85rem; }
+    @media(max-width:600px){ .about-grid { grid-template-columns: 1fr; } }
+    .about-item { display: flex; gap: .7rem; align-items: flex-start; padding: .8rem; background: var(--surface2); border-radius: 6px; }
+    .about-icon { font-size: 1.1rem; flex-shrink: 0; }
+    .about-item strong { display: block; font-size: .8rem; color: var(--text); margin-bottom: .2rem; }
+    .about-item p { font-size: .73rem; color: var(--muted); line-height: 1.5; }
+
+    /* ── Footer ── */
+    footer {
+      position: relative; z-index: 1;
+      border-top: 1px solid var(--border); padding: 1rem 2rem;
+      display: flex; justify-content: space-between; align-items: center;
+      font-family: var(--mono); font-size: .63rem; color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <span class="logo-mark"></span>
+    ChurnLens
+  </div>
+  <nav>
+    <button class="nav-tab active" data-panel="predict">Predict</button>
+    <button class="nav-tab" data-panel="dashboard">Dashboard</button>
+    <button class="nav-tab" data-panel="models">Models</button>
+  </nav>
+  <div class="header-status">
+    <span class="status-dot"></span>
+    <span id="model-badge">{{ metadata.get('best_model_name', 'Model') }}</span>
+  </div>
+</header>
+
+<div class="hero">
+  <div class="hero-text">
+    <h1>Employee Churn Prediction </h1>
+    <p>Predict customer churn risk · Make data-driven retention decisions</p>
+  </div>
+  <div class="hero-chips">
+    <div class="chip"><span class="chip-val" id="chip-auc">—</span><span class="chip-lbl">AUC Score</span></div>
+    <div class="chip"><span class="chip-val">5</span><span class="chip-lbl">Algorithms</span></div>
+    <div class="chip"><span class="chip-val">19</span><span class="chip-lbl">Features</span></div>
+    <div class="chip"><span class="chip-val" id="chip-records">7K</span><span class="chip-lbl">Records</span></div>
+  </div>
+</div>
+
+<main>
+
+  <!-- ===== PREDICT ===== -->
+  <section class="panel active" id="panel-predict">
+    <div class="predict-grid">
+
+      <div class="card">
+        <div class="card-header">
+          <h2>Customer Profile</h2>
+          <p>Enter customer details to assess churn risk</p>
+        </div>
+        <div class="card-body">
+
+          <div class="section-label">Account Info</div>
+          <div class="fields-grid">
+            <div class="field">
+              <label>Gender</label>
+              <div class="toggle-group" id="tg-gender">
+                <button class="toggle-btn active" data-val="Female">Female</button>
+                <button class="toggle-btn" data-val="Male">Male</button>
+              </div>
+            </div>
+            <div class="field">
+              <label>Senior Citizen</label>
+              <div class="toggle-group" id="tg-SeniorCitizen">
+                <button class="toggle-btn active" data-val="0">No</button>
+                <button class="toggle-btn" data-val="1">Yes</button>
+              </div>
+            </div>
+            <div class="field">
+              <label>Partner</label>
+              <div class="toggle-group" id="tg-Partner">
+                <button class="toggle-btn active" data-val="Yes">Yes</button>
+                <button class="toggle-btn" data-val="No">No</button>
+              </div>
+            </div>
+            <div class="field">
+              <label>Dependents</label>
+              <div class="toggle-group" id="tg-Dependents">
+                <button class="toggle-btn active" data-val="No">No</button>
+                <button class="toggle-btn" data-val="Yes">Yes</button>
+              </div>
+            </div>
+            <div class="field">
+              <label>Tenure (months)</label>
+              <input type="number" id="f-tenure" min="0" max="72" value="12">
+            </div>
+            <div class="field">
+              <label>Monthly Charges ($)</label>
+              <input type="number" id="f-MonthlyCharges" min="0" max="200" step="0.01" value="65.00">
+            </div>
+            <div class="field span2">
+              <label>Total Charges ($)</label>
+              <input type="number" id="f-TotalCharges" min="0" max="10000" step="0.01" value="780.00">
+            </div>
+          </div>
+
+          <div class="section-label">Phone Services</div>
+          <div class="fields-grid">
+            <div class="field">
+              <label>Phone Service</label>
+              <div class="toggle-group" id="tg-PhoneService">
+                <button class="toggle-btn active" data-val="Yes">Yes</button>
+                <button class="toggle-btn" data-val="No">No</button>
+              </div>
+            </div>
+            <div class="field">
+              <label>Multiple Lines</label>
+              <select id="f-MultipleLines">
+                <option>No</option>
+                <option>Yes</option>
+                <option>No phone service</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="section-label">Internet Services</div>
+          <div class="fields-grid">
+            <div class="field">
+              <label>Internet Service</label>
+              <select id="f-InternetService">
+                <option>DSL</option>
+                <option>Fiber optic</option>
+                <option>No</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Online Security</label>
+              <select id="f-OnlineSecurity">
+                <option>No</option>
+                <option>Yes</option>
+                <option>No internet service</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Online Backup</label>
+              <select id="f-OnlineBackup">
+                <option>No</option>
+                <option>Yes</option>
+                <option>No internet service</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Device Protection</label>
+              <select id="f-DeviceProtection">
+                <option>No</option>
+                <option>Yes</option>
+                <option>No internet service</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Tech Support</label>
+              <select id="f-TechSupport">
+                <option>No</option>
+                <option>Yes</option>
+                <option>No internet service</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Streaming TV</label>
+              <select id="f-StreamingTV">
+                <option>No</option>
+                <option>Yes</option>
+                <option>No internet service</option>
+              </select>
+            </div>
+            <div class="field span2">
+              <label>Streaming Movies</label>
+              <select id="f-StreamingMovies">
+                <option>No</option>
+                <option>Yes</option>
+                <option>No internet service</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="section-label">Billing & Contract</div>
+          <div class="fields-grid">
+            <div class="field">
+              <label>Contract</label>
+              <select id="f-Contract">
+                <option>Month-to-month</option>
+                <option>One year</option>
+                <option>Two year</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Paperless Billing</label>
+              <div class="toggle-group" id="tg-PaperlessBilling">
+                <button class="toggle-btn active" data-val="Yes">Yes</button>
+                <button class="toggle-btn" data-val="No">No</button>
+              </div>
+            </div>
+            <div class="field span2">
+              <label>Payment Method</label>
+              <select id="f-PaymentMethod">
+                <option>Electronic check</option>
+                <option>Mailed check</option>
+                <option>Bank transfer (automatic)</option>
+                <option>Credit card (automatic)</option>
+              </select>
+            </div>
+          </div>
+
+          <button class="btn-predict" id="predict-btn" onclick="runPrediction()">
+            ◈ &nbsp; Analyze Churn Risk
+          </button>
+          <div class="error-msg" id="error-msg"></div>
+        </div>
+      </div>
+
+      <!-- Result -->
+      <div class="card" id="result-card">
+        <div class="result-placeholder" id="result-placeholder">
+          <div class="ph-icon">◈</div>
+          <p>Fill in the customer profile and click <strong>Analyze</strong> to see a prediction.</p>
+        </div>
+        <div class="result-content" id="result-content">
+          <div class="verdict-banner" id="verdict-banner">
+            <span class="verdict-text" id="verdict-text">—</span>
+            <span class="risk-pill" id="risk-pill">—</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="prob-chart" width="180" height="180"></canvas>
+            <div class="chart-center">
+              <span class="chart-pct" id="chart-pct">0%</span>
+              <span class="chart-lbl">Churn Risk</span>
+            </div>
+          </div>
+          <div class="prob-bars">
+            <div class="prob-row-item">
+              <div class="prob-row-header">
+                <span class="prob-row-name">Probability of Churning</span>
+                <span class="prob-row-val" id="pv-churn">—</span>
+              </div>
+              <div class="prob-track"><div class="prob-fill churn" id="pb-churn" style="width:0%"></div></div>
+            </div>
+            <div class="prob-row-item">
+              <div class="prob-row-header">
+                <span class="prob-row-name">Probability of Staying</span>
+                <span class="prob-row-val" id="pv-stay">—</span>
+              </div>
+              <div class="prob-track"><div class="prob-fill stay" id="pb-stay" style="width:0%"></div></div>
+            </div>
+          </div>
+          <div class="insights">
+            <h4>Key Insights</h4>
+            <div id="insights-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== DASHBOARD ===== -->
+  <section class="panel" id="panel-dashboard">
+    <div class="dash-header">
+      <h2>Churn Analytics Dashboard</h2>
+      <button class="btn-refresh" onclick="loadDashboard()">↻ Refresh</button>
+    </div>
+    <div class="kpi-strip">
+      <div class="kpi"><div class="kpi-val" id="kpi-total">—</div><div class="kpi-lbl">Analyzed</div></div>
+      <div class="kpi"><div class="kpi-val red" id="kpi-high">—</div><div class="kpi-lbl">High Risk</div></div>
+      <div class="kpi"><div class="kpi-val amber" id="kpi-medium">—</div><div class="kpi-lbl">Medium Risk</div></div>
+      <div class="kpi"><div class="kpi-val green" id="kpi-low">—</div><div class="kpi-lbl">Low Risk</div></div>
+      <div class="kpi"><div class="kpi-val" id="kpi-rate">—</div><div class="kpi-lbl">Est. Churn Rate</div></div>
+    </div>
+    <div class="charts-grid">
+      <div class="chart-card"><h3>Risk Distribution</h3><canvas id="risk-dist-chart" height="250"></canvas></div>
+      <div class="chart-card"><h3>Churn Risk by Contract Type</h3><canvas id="dept-chart" height="250"></canvas></div>
+      <div class="chart-card full"><h3>Feature Importance (Random Forest)</h3><canvas id="feature-chart" height="180"></canvas></div>
+    </div>
+  </section>
+
+  <!-- ===== MODELS ===== -->
+  <section class="panel" id="panel-models">
+    <div class="dash-header"><h2>Model Performance Comparison</h2></div>
+    <div class="models-grid" id="models-grid"></div>
+    <div class="card" style="padding:1.5rem;">
+      <h3 style="font-family:var(--mono);font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.09em;margin-bottom:1rem;">About This System</h3>
+      <div class="about-grid">
+        <div class="about-item"><span class="about-icon">🧠</span><div><strong>Supervised Learning</strong><p>Binary classification trained on real IBM Telco customer data</p></div></div>
+        <div class="about-item"><span class="about-icon">📊</span><div><strong>Probability Output</strong><p>Returns a 0–100% churn probability with risk tier classification</p></div></div>
+        <div class="about-item"><span class="about-icon">⚡</span><div><strong>Real-Time Prediction</strong><p>Instant results with actionable retention insights per customer</p></div></div>
+        <div class="about-item"><span class="about-icon">🎯</span><div><strong>19 Input Features</strong><p>Covers contract, billing, services, tenure, and payment behaviour</p></div></div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <span>ChurnLens © 2025 — Telco Customer Churn Intelligence</span>
+  <span>Python · Flask · Scikit-learn · Chart.js</span>
+</footer>
+
+<script>
+// ── Toggle groups ─────────────────────────────────────────────────────────────
+document.querySelectorAll('.toggle-group').forEach(grp => {
+  grp.querySelectorAll('.toggle-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      grp.querySelectorAll('.toggle-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    });
+  });
+});
+function toggleVal(id) {
+  return document.getElementById(id)?.querySelector('.toggle-btn.active')?.dataset.val ?? '';
+}
+
+// ── Nav ───────────────────────────────────────────────────────────────────────
+document.querySelectorAll('.nav-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('panel-' + tab.dataset.panel).classList.add('active');
+    if (tab.dataset.panel === 'dashboard') loadDashboard();
+    if (tab.dataset.panel === 'models') loadModels();
+  });
+});
+
+// ── Donut ─────────────────────────────────────────────────────────────────────
+let donut = null;
+function updateDonut(churn, stay) {
+  const ctx = document.getElementById('prob-chart').getContext('2d');
+  if (donut) donut.destroy();
+  donut = new Chart(ctx, {
+    type: 'doughnut',
+    data: { datasets: [{ data: [churn, stay], backgroundColor: ['#ef4444','#10b981'], borderWidth: 0 }] },
+    options: { cutout: '73%', plugins: { legend: { display: false }, tooltip: { enabled: false } }, animation: { duration: 600 } }
+  });
+}
+
+// ── Predict ───────────────────────────────────────────────────────────────────
+async function runPrediction() {
+  const btn = document.getElementById('predict-btn');
+  const err = document.getElementById('error-msg');
+  err.textContent = '';
+  btn.disabled = true; btn.innerHTML = '⟳ Analyzing…';
+
+  const payload = {
+    gender:           toggleVal('tg-gender'),
+    SeniorCitizen:    parseInt(toggleVal('tg-SeniorCitizen')),
+    Partner:          toggleVal('tg-Partner'),
+    Dependents:       toggleVal('tg-Dependents'),
+    tenure:           parseFloat(document.getElementById('f-tenure').value) || 0,
+    PhoneService:     toggleVal('tg-PhoneService'),
+    MultipleLines:    document.getElementById('f-MultipleLines').value,
+    InternetService:  document.getElementById('f-InternetService').value,
+    OnlineSecurity:   document.getElementById('f-OnlineSecurity').value,
+    OnlineBackup:     document.getElementById('f-OnlineBackup').value,
+    DeviceProtection: document.getElementById('f-DeviceProtection').value,
+    TechSupport:      document.getElementById('f-TechSupport').value,
+    StreamingTV:      document.getElementById('f-StreamingTV').value,
+    StreamingMovies:  document.getElementById('f-StreamingMovies').value,
+    Contract:         document.getElementById('f-Contract').value,
+    PaperlessBilling: toggleVal('tg-PaperlessBilling'),
+    PaymentMethod:    document.getElementById('f-PaymentMethod').value,
+    MonthlyCharges:   parseFloat(document.getElementById('f-MonthlyCharges').value) || 0,
+    TotalCharges:     parseFloat(document.getElementById('f-TotalCharges').value) || 0,
+  };
+
+  try {
+    const res  = await fetch('/api/predict', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+    const data = await res.json();
+    if (data.error) { err.textContent = data.error; return; }
+    renderResult(data);
+  } catch(e) {
+    err.textContent = 'Request failed: ' + e.message;
+  } finally {
+    btn.disabled = false; btn.innerHTML = '◈ &nbsp; Analyze Churn Risk';
+  }
+}
+
+function renderResult(data) {
+  const churn = data.leave_probability, stay = data.stay_probability;
+  const banner = document.getElementById('verdict-banner');
+  banner.className = 'verdict-banner ' + (data.will_leave ? 'churn' : 'stay');
+  const vt = document.getElementById('verdict-text');
+  vt.className = 'verdict-text ' + (data.will_leave ? 'churn' : 'stay');
+  vt.textContent = data.will_leave ? '⚠ Likely to Churn' : '✓ Likely to Stay';
+  const pill = document.getElementById('risk-pill');
+  pill.textContent = data.risk_level + ' Risk';
+  pill.className = 'risk-pill ' + data.risk_level.toLowerCase();
+  updateDonut(churn, stay);
+  document.getElementById('chart-pct').textContent = churn.toFixed(1) + '%';
+  document.getElementById('pv-churn').textContent = churn.toFixed(1) + '%';
+  document.getElementById('pv-stay').textContent  = stay.toFixed(1)  + '%';
+  setTimeout(() => {
+    document.getElementById('pb-churn').style.width = churn + '%';
+    document.getElementById('pb-stay').style.width  = stay  + '%';
+  }, 60);
+  document.getElementById('insights-list').innerHTML = (data.insights||[]).map(i => `
+    <div class="insight-item ${i.type}">
+      <span class="insight-dot">${i.type==='warning'?'▲':i.type==='positive'?'●':'◆'}</span>
+      <span>${i.text}</span>
+    </div>`).join('');
+  document.getElementById('result-placeholder').style.display = 'none';
+  const rc = document.getElementById('result-content');
+  rc.style.display = 'block'; rc.classList.add('show');
+}
+
+// ── Dashboard ─────────────────────────────────────────────────────────────────
+let rChart=null, dChart=null, fChart=null;
+async function loadDashboard() {
+  try {
+    const [br, mr] = await Promise.all([fetch('/api/batch-analyze',{method:'POST'}), fetch('/api/model-info')]);
+    const batch = await br.json(), meta = await mr.json();
+    document.getElementById('kpi-total').textContent  = batch.total;
+    document.getElementById('kpi-high').textContent   = batch.high_risk;
+    document.getElementById('kpi-medium').textContent = batch.medium_risk;
+    document.getElementById('kpi-low').textContent    = batch.low_risk;
+    document.getElementById('kpi-rate').textContent   = batch.avg_attrition_rate + '%';
+
+    const chartDefaults = { plugins:{legend:{labels:{color:'#94a3b8',font:{family:"'Space Mono'",size:10}}}}, };
+    const gridColor = 'rgba(255,255,255,.04)';
+    const tickStyle = { color:'#64748b', font:{family:"'Space Mono'",size:10} };
+
+    if (rChart) rChart.destroy();
+    rChart = new Chart(document.getElementById('risk-dist-chart'), {
+      type:'doughnut',
+      data:{ labels:['High Risk','Medium Risk','Low Risk'],
+             datasets:[{data:[batch.high_risk,batch.medium_risk,batch.low_risk],
+               backgroundColor:['#ef4444','#f59e0b','#10b981'],borderWidth:0}] },
+      options:{ ...chartDefaults }
+    });
+
+    const depts = Object.keys(batch.dept_breakdown);
+    const dvals = Object.values(batch.dept_breakdown);
+    if (dChart) dChart.destroy();
+    dChart = new Chart(document.getElementById('dept-chart'), {
+      type:'bar',
+      data:{ labels:depts, datasets:[{label:'Avg Churn %',data:dvals,
+        backgroundColor:'rgba(0,212,255,.2)',borderColor:'#00d4ff',borderWidth:1,borderRadius:3}] },
+      options:{ plugins:{legend:{display:false}},
+        scales:{ x:{ticks:tickStyle,grid:{color:gridColor}}, y:{ticks:tickStyle,grid:{color:gridColor},beginAtZero:true} } }
+    });
+
+    const fi = meta.feature_importance || {};
+    const fk = Object.keys(fi).slice(0,10);
+    const fv = fk.map(k => +(fi[k]*100).toFixed(1));
+    if (fChart) fChart.destroy();
+    fChart = new Chart(document.getElementById('feature-chart'), {
+      type:'bar',
+      data:{ labels:fk, datasets:[{data:fv,
+        backgroundColor:'rgba(167,139,250,.25)',borderColor:'#a78bfa',borderWidth:1,borderRadius:3}] },
+      options:{ indexAxis:'y', plugins:{legend:{display:false}},
+        scales:{ x:{ticks:tickStyle,grid:{color:gridColor}}, y:{ticks:{...tickStyle,color:'#94a3b8'},grid:{color:gridColor}} } }
+    });
+  } catch(e) { console.error('Dashboard error', e); }
+}
+
+// ── Models ────────────────────────────────────────────────────────────────────
+async function loadModels() {
+  try {
+    const meta = await (await fetch('/api/model-info')).json();
+    const results = meta.model_results || {};
+    const best = meta.best_model_name || '';
+    document.getElementById('models-grid').innerHTML = Object.entries(results).map(([name, s]) => `
+      <div class="model-card ${name===best?'best':''}">
+        <div class="model-name">${name}</div>
+        <div class="model-stat"><span class="model-stat-lbl">Accuracy</span><span class="model-stat-val">${s.accuracy}%</span></div>
+        <div class="model-stat"><span class="model-stat-lbl">ROC-AUC</span><span class="model-stat-val">${s.auc_roc}%</span></div>
+      </div>`).join('');
+  } catch(e) { console.error('Models error', e); }
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+(async () => {
+  try {
+    const meta = await (await fetch('/api/model-info')).json();
+    document.getElementById('model-badge').textContent = meta.best_model_name || 'Model';
+    document.getElementById('chip-auc').textContent = (meta.best_auc||0).toFixed(1) + '%';
+    if (meta.total_records) {
+      document.getElementById('chip-records').textContent =
+        meta.total_records >= 1000 ? Math.round(meta.total_records/1000) + 'K' : meta.total_records;
+    }
+  } catch(e) {}
+})();
+</script>
+</body>
+</html>

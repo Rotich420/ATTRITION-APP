@@ -1,0 +1,147 @@
+{
+  "best_model_name": "Logistic Regression",
+  "best_auc": 83.45,
+  "feature_cols": [
+    "SeniorCitizen",
+    "tenure",
+    "MonthlyCharges",
+    "TotalCharges",
+    "gender",
+    "Partner",
+    "Dependents",
+    "PhoneService",
+    "PaperlessBilling",
+    "MultipleLines",
+    "InternetService",
+    "OnlineSecurity",
+    "OnlineBackup",
+    "DeviceProtection",
+    "TechSupport",
+    "StreamingTV",
+    "StreamingMovies",
+    "Contract",
+    "PaymentMethod"
+  ],
+  "churn_classes": [
+    "No",
+    "Yes"
+  ],
+  "model_results": {
+    "Random Forest": {
+      "accuracy": 79.32,
+      "auc_roc": 83.16
+    },
+    "Gradient Boosting": {
+      "accuracy": 78.68,
+      "auc_roc": 83.32
+    },
+    "Logistic Regression": {
+      "accuracy": 79.39,
+      "auc_roc": 83.45
+    },
+    "Decision Tree": {
+      "accuracy": 76.19,
+      "auc_roc": 77.71
+    },
+    "SVM": {
+      "accuracy": 78.54,
+      "auc_roc": 78.43
+    }
+  },
+  "feature_importance": {
+    "tenure": 0.1616,
+    "TotalCharges": 0.1516,
+    "Contract": 0.1398,
+    "MonthlyCharges": 0.1382,
+    "OnlineSecurity": 0.0727,
+    "TechSupport": 0.0563,
+    "InternetService": 0.043,
+    "PaymentMethod": 0.0411,
+    "OnlineBackup": 0.0319,
+    "PaperlessBilling": 0.0225,
+    "DeviceProtection": 0.0203,
+    "MultipleLines": 0.0198,
+    "gender": 0.0173,
+    "Dependents": 0.0164,
+    "SeniorCitizen": 0.0161,
+    "Partner": 0.0155,
+    "StreamingTV": 0.0153,
+    "StreamingMovies": 0.0153,
+    "PhoneService": 0.0055
+  },
+  "col_categories": {
+    "gender": [
+      "Female",
+      "Male"
+    ],
+    "Partner": [
+      "No",
+      "Yes"
+    ],
+    "Dependents": [
+      "No",
+      "Yes"
+    ],
+    "PhoneService": [
+      "No",
+      "Yes"
+    ],
+    "PaperlessBilling": [
+      "No",
+      "Yes"
+    ],
+    "MultipleLines": [
+      "No",
+      "No phone service",
+      "Yes"
+    ],
+    "InternetService": [
+      "DSL",
+      "Fiber optic",
+      "No"
+    ],
+    "OnlineSecurity": [
+      "No",
+      "No internet service",
+      "Yes"
+    ],
+    "OnlineBackup": [
+      "No",
+      "No internet service",
+      "Yes"
+    ],
+    "DeviceProtection": [
+      "No",
+      "No internet service",
+      "Yes"
+    ],
+    "TechSupport": [
+      "No",
+      "No internet service",
+      "Yes"
+    ],
+    "StreamingTV": [
+      "No",
+      "No internet service",
+      "Yes"
+    ],
+    "StreamingMovies": [
+      "No",
+      "No internet service",
+      "Yes"
+    ],
+    "Contract": [
+      "Month-to-month",
+      "One year",
+      "Two year"
+    ],
+    "PaymentMethod": [
+      "Bank transfer (automatic)",
+      "Credit card (automatic)",
+      "Electronic check",
+      "Mailed check"
+    ]
+  },
+  "churn_rate": 26.6,
+  "total_records": 7032
+}
